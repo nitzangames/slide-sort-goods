@@ -12,7 +12,7 @@ export function createAnim() {
       const b = event.type === 'slide'
         ? layout.cellRect(event.to)
         : (layout.shelfSlotRect ? layout.shelfSlotRect(event.side, 0) : a);
-      items.push({ good: event.good, a, b, t: 0, dur: DUR });
+      items.push({ good: event.good, a, b, t: 0, dur: DUR, fromCell: event.from });
     },
     update(dt) { for (const it of items) it.t = Math.min(it.dur, it.t + dt); },
     progressFor() { /* consumed by render to place in-flight goods */ },

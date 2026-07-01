@@ -1,23 +1,200 @@
-// Task 13 will wire up full input and game loop. This is temporary scaffolding for visual verification.
-import { levelParams } from './gameData.js';
+import { VERSION, levelParams } from './gameData.js';
+import { applyMove, cloneState } from './logic.js';
 import { genLevel } from './generator.js';
-import { computeLayout, render } from './render.js';
+import { computeLayout, render, uiButtons } from './render.js';
+import { createAnim } from './animations.js';
+import { createAudio } from './audio.js';
+import { loadProgress, saveProgress } from './storage.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const W = canvas.width;
 const H = canvas.height;
 
-const lvl = parseInt(new URLSearchParams(location.search).get('level') || '3', 10);
-const params = levelParams(lvl);
-let S;
-try {
-  S = genLevel(params);
-} catch (e) {
-  // fallback: empty board if gen fails
-  const { createState } = await import('./logic.js');
-  S = createState({ N: params.N, numTypes: params.numTypes, level: params.level });
+const audio = createAudio();
+const anim = createAnim();
+
+// App state
+let app = 'menu';
+let level = loadProgress().level;
+let state = null;
+let layout = null;
+let history = [];   // array of cloneState snapshots, capped at 50
+let pending = null; // state to commit after anim settles
+
+// -------------------------------------------------------------------
+// Helpers
+// -------------------------------------------------------------------
+
+function inRect(p, r) {
+  return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 }
 
-const layout = computeLayout(S, W, H);
-render(ctx, S, layout, null);
+/** Map a DOM pointer event to canvas coordinates (accounts for object-fit:contain scaling). */
+function toCanvas(ev) {
+  const r = canvas.getBoundingClientRect();
+  const s = Math.min(r.width / W, r.height / H);
+  return {
+    x: (ev.clientX - (r.left + (r.width  - W * s) / 2)) / s,
+    y: (ev.clientY - (r.top  + (r.height - H * s) / 2)) / s,
+  };
+}
+
+/** Convert drag deltas to a direction string, or null if below threshold. */
+function dirFromDrag(dx, dy) {
+  const threshold = layout ? layout.cell * 0.25 : 30;
+  if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return null;
+  return Math.abs(dx) > Math.abs(dy)
+    ? (dx > 0 ? 'right' : 'left')
+    : (dy > 0 ? 'down' : 'up');
+}
+
+// -------------------------------------------------------------------
+// Level management
+// -------------------------------------------------------------------
+
+function newLevel() {
+  const params = levelParams(level);
+  state = genLevel(params);
+  layout = computeLayout(state, W, H);
+  history = [];
+  pending = null;
+  anim.clear();
+  app = 'play';
+}
+
+// -------------------------------------------------------------------
+// Move execution
+// -------------------------------------------------------------------
+
+function commitMove(cell, dir) {
+  const res = applyMove(state, cell, dir);
+
+  // Invalid move (state unchanged): play block sound, no state change
+  if (res.state === state) {
+    audio.block();
+    return;
+  }
+
+  // Push pre-move snapshot for undo (cap at 50)
+  history.push(cloneState(state));
+  if (history.length > 50) history.shift();
+
+  // Enqueue animations and play audio per event
+  for (const ev of res.events) {
+    anim.add(ev, layout);
+    if      (ev.type === 'slide') audio.slide();
+    else if (ev.type === 'exit')  audio.place();
+    else if (ev.type === 'match') audio.match();
+    else if (ev.type === 'block') audio.block();
+    else if (ev.type === 'won')   audio.win();
+  }
+
+  pending = res.state; // commit after tween settles
+}
+
+// -------------------------------------------------------------------
+// Input
+// -------------------------------------------------------------------
+
+let down = null; // { cell, x, y } — active drag origin
+
+canvas.addEventListener('pointerdown', (ev) => {
+  audio.resume(); // ungate AudioContext on first touch
+  const p = toCanvas(ev);
+
+  if (app === 'menu') {
+    // Entire canvas tap starts the game (simple mobile affordance)
+    newLevel();
+    return;
+  }
+
+  if (app === 'won') {
+    const btns = uiButtons('won', layout, W, H);
+    if (btns.next && inRect(p, btns.next)) {
+      level++;
+      saveProgress({ level });
+      newLevel();
+    }
+    return;
+  }
+
+  if (app === 'lost') {
+    const btns = uiButtons('lost', layout, W, H);
+    if (btns.retry && inRect(p, btns.retry)) {
+      newLevel(); // same level, same seed
+    }
+    return;
+  }
+
+  // app === 'play'
+  if (anim.active) return; // ignore input while animation is running
+
+  const btns = uiButtons('play', layout, W, H);
+  if (btns.undo && inRect(p, btns.undo)) {
+    if (history.length > 0) {
+      state = history.pop();
+      pending = null;
+      anim.clear();
+    }
+    return;
+  }
+  if (btns.restart && inRect(p, btns.restart)) {
+    newLevel(); // same level, same seed
+    return;
+  }
+
+  // Start a drag on a grid cell that has a good on top
+  const hit = layout.hitTest(p.x, p.y);
+  if (hit && state.grid[hit.cell].length > 0) {
+    down = { cell: hit.cell, x: p.x, y: p.y };
+  }
+});
+
+canvas.addEventListener('pointerup', (ev) => {
+  if (app === 'play' && down && !anim.active) {
+    const p = toCanvas(ev);
+    const dir = dirFromDrag(p.x - down.x, p.y - down.y);
+    if (dir) commitMove(down.cell, dir);
+  }
+  down = null;
+});
+
+// Cancel drag on pointer leave (e.g. finger slides off canvas edge)
+canvas.addEventListener('pointercancel', () => { down = null; });
+
+// -------------------------------------------------------------------
+// Render loop
+// -------------------------------------------------------------------
+
+let last = 0;
+
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - last) / 1000 || 0);
+  last = ts;
+
+  // Advance animations
+  if (anim.active) {
+    anim.update(dt);
+  } else if (pending) {
+    // Animation settled — commit the pending state
+    state = pending;
+    pending = null;
+    if (state.status === 'won') {
+      app = 'won';
+      saveProgress({ level: level + 1 }); // unlock next level for next session
+    } else if (state.status === 'lost') {
+      app = 'lost';
+    }
+  }
+
+  render(ctx, state, layout, anim, app, level);
+
+  if (document.hidden) {
+    setTimeout(() => requestAnimationFrame(frame), 200);
+  } else {
+    requestAnimationFrame(frame);
+  }
+}
+
+requestAnimationFrame(frame);
