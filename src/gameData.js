@@ -1,4 +1,4 @@
-export const VERSION = '0.1.10';
+export const VERSION = '0.1.11';
 
 // type id = index. Order is stable; render layer maps id -> sprite/color.
 export const TYPES = ['cola', 'pink', 'juice', 'cheese', 'green', 'grape'];
