@@ -1,145 +1,169 @@
-# Slide Sort: Goods Grid — Design Spec
+# Slide Sort: Goods Grid — Design Spec (v2, gameplay redesign)
 
-**Date:** 2026-07-01
+**Date:** 2026-07-01 (v2 — supersedes the same-day v1; see git history)
 **Platform:** play.nitzan.games (JSGames / playSDK), canvas-2D, ES modules
 **Slug:** `slide-sort-goods`
 
 ## 1. Concept
 
-A cozy spatial sorting puzzle. A grid holds vertical stacks of grocery goods (cans, bottles,
-juice boxes, cheese). You swipe the top good of any stack to slide it across the grid; if its
-path is clear to an edge it exits into that side's shelf. Collect **3 identical** goods in a shelf
-to clear them. Clear the whole board to win.
+A cozy spatial sorting puzzle. An N×N grid holds grocery goods (cans, bottles, juice boxes,
+cheese), one per cell. Storage boxes sit at specific positions around the border, each aligned
+with exactly one row or column. You swipe a good and it slides along the board; if its lane runs
+clear off the edge **into an aligned box**, it glides into the box. Collect **3 identical** goods
+in a box to clear them. Clear the whole board to win.
 
 **Core fantasy:** calmly organizing a cluttered shelf into neat, satisfying matched sets.
 
 **Design pillars**
 1. **Tactile sliding** — every swipe feels physical: goods glide, bump, and click into place.
-2. **Readable spatial puzzle** — the player always sees why a move is (im)possible.
-3. **Scarcity tension** — only 4 shelves × 3 slots; every exit is a commitment.
+2. **Readable spatial puzzle** — you can always see which lane feeds which box, and why a move
+   is (im)possible.
+3. **Lane alignment is the puzzle** — a good must be maneuvered into the right row/column before
+   it can be stored; box placement varies per level.
 4. **Cozy, not punishing** — relaxing pace, unlimited undo, no timer.
 
 ## 2. Rules (authoritative)
 
 ### Board
 - `N×N` grid. `N` ramps with difficulty (start 4, up to 6).
-- Each cell is empty or holds a **stack**: an ordered queue of goods. Only the **top** good is
-  visible and movable. Removing the top reveals the next below it (FIFO).
-- **4 shelves**, one centered on each side (top/bottom/left/right). Each shelf has **3 ordered
-  slots**. All lanes on a side share that side's single shelf.
+- Each cell is **empty or holds exactly one good** (no stacks — everything is visible).
 - ~6 good **types**. Two goods match iff they are the same type.
-
-### Slide (the only player action)
-Player drags the **top good of a stack** in one of 4 directions. Resolution:
-1. Walk cell-by-cell from the stack's cell in the swiped direction.
-2. **Blocked by a stack:** if an occupied cell is encountered, the good stops in the **last empty
-   cell** before it, becoming a new **depth-1 stack** there. Sliding never merges into or deepens
-   another stack.
-3. **No room:** if the immediately adjacent cell in that direction is occupied, the move is
-   **invalid** (no state change; light "nudge" feedback).
-4. **Clear path to edge:** if all cells to the edge are empty, the good **exits** into that side's
-   shelf (append to first free slot), *unless that shelf is blocked/full* → invalid move.
-
-### Shelves & matching
-- On entering a shelf the good appends to the next free slot.
-- If the shelf now holds **3 goods, all the same type** → all 3 **clear** (shelf empties; score +
-  satisfying pop/chime).
-- If the shelf holds **3 goods that are not all the same** → the shelf is **blocked** 🚫,
-  permanently. No further goods may exit that side.
-- Shelves with 0–2 goods remain open and accept more.
-
-### Win / Lose
-- **Win:** grid empty **and** all four shelves empty (every good matched away).
-- **Lose (deadlock):** all four shelves are blocked while goods remain on the grid — no good can
-  ever exit again, so the board is unwinnable.
-- **Always available:** **Undo** (unlimited — cozy), **Restart level**.
-- Because only match-3 removes goods, each good type's total count is always a **multiple of 3**
+- Because only match-3 removes goods, each type's total count in a level is a **multiple of 3**
   (enforced by the generator).
 
+### Storage boxes
+- Each level places **3–5 boxes** at chosen border positions. A box is a **3-slot tray, 1 lane
+  wide**, sitting flush against the board edge and extending **away** from the board in line with
+  its lane: left/right boxes are 3×1 (horizontal), top/bottom boxes are 1×3 (vertical).
+- A box is reachable **only** from the single row/column it is aligned with, and only from the
+  side it sits on.
+- Goods entering a box glide to the **deepest free slot** (the tray fills far-end first, like the
+  board continuing outward).
+- Goods in boxes cannot be taken back out (undo is the escape hatch).
+
+```
+             [B]        B: 1×3 tray above column 2 —
+             [B]           only reachable sliding UP column 2
+             [B]
+      ┌───┬───┬───┬───┐
+      │ ▲ │   │ ● │   │
+      ├───┼───┼───┼───┤
+[A][A][A] │ ● │   │ ▲ │   A: 3×1 tray left of row 1 —
+      ├───┼───┼───┼───┤      only reachable sliding LEFT along row 1
+      │ ● │   │   │   │ [C][C][C]
+      ├───┼───┼───┼───┤
+      │   │ ▲ │   │   │
+      └───┴───┴───┴───┘
+```
+
+### Slide (the only player action)
+Player swipes any good in one of 4 directions. Resolution, walking cell-by-cell:
+1. **Blocked by a good:** the sliding good stops in the **last empty cell** before it. If the
+   immediately adjacent cell is occupied, the move is **invalid** (no state change; light "nudge"
+   feedback).
+2. **Clear path to the edge, box aligned with this lane on that side** (and box not full/blocked):
+   the good **exits** into the box, gliding to its deepest free slot.
+3. **Clear path to the edge, no usable box there** (no box on this lane, or box full/blocked):
+   the good stops in the **last cell before the edge** — edges are walls, not exits. If the good
+   is already in that edge cell, the move is **invalid**.
+
+### Matching & blocking
+- When a box reaches **3 goods, all the same type** → all 3 **clear** (box empties; satisfying
+  pop/chime). The box stays in play and can be refilled.
+- When a box reaches **3 goods that are not all the same** → the box is **blocked** 🚫. Since a
+  blocked box holds its goods forever, the level is now unwinnable.
+
+### Win / Lose
+- **Win:** grid empty and all boxes empty (every good matched away).
+- **Lose:** any box becomes **blocked** — the win condition (all boxes empty) is then permanently
+  unreachable, so the lose overlay appears immediately, offering **Undo** (rewind past the
+  mistake and keep playing) or **Restart**.
+- Softer stuck states (e.g. goods jammed against walls in the wrong lanes) are possible; they are
+  handled by **unlimited Undo** and **Restart level**, both always available, rather than by
+  detection.
+
 ### Non-goals for build 1 (YAGNI)
-- No timer (reference shows one; we chose the relaxing variant).
-- No soft-currency economy, powerups, or daily rewards (a later meta layer).
-- No per-lane shelves, no hint system, no diagonal slides.
+- No timer, no soft-currency economy, powerups, or daily rewards.
+- No stacks/hidden depth, no retrieving goods from boxes, no hint system, no diagonal slides.
 
 ## 3. Level generation (solvable by construction)
 
-**Reverse construction.** Build a level by running the game *backwards* from the solved (empty)
-state. Two reverse operations, applied repeatedly until the target good-count is reached:
+**Reverse construction.** Choose N, box positions, and type count from the difficulty ramp, then
+build the level by running the game *backwards* from the solved (empty) state:
 
-- **Un-clear a match:** pick a type; conceptually place 3 of that type "just cleared" from a shelf
-  (they become the next goods to be pulled back onto the grid).
-- **Un-exit a good:** take a pending good, choose an edge + lane whose path from that edge inward
-  is currently clear, and slide it inward to rest on some empty cell (reverse of a forward exit).
-  Optionally place it **on top of an existing stack** to create buried FIFO depth (reverse of
-  "revealing"): forward, that good will be removed before the ones beneath it — consistent.
+- **Un-clear a match:** pick a type and a box; conceptually the box just cleared 3 of that type —
+  those 3 become pending goods to pull back onto the grid through that box's lane.
+- **Un-exit a good:** take a pending good from a box, move it from the box onto its lane's edge
+  cell and slide it **inward** to rest on any reachable cell of that lane (reverse of a forward
+  exit into the box). Because boxes empty deepest-first in reverse, order stays consistent.
+- **Un-slide:** additionally scramble by reversing plain board slides (move a good from its
+  resting place back along a clear lane), to decouple final positions from box lanes.
 
 Every reverse operation is the exact inverse of a legal forward move, so the forward playthrough
 that undoes them is a valid solution → **solvable by construction**.
 
-**Safety net.** After generation, run the **solver** (§4) to confirm solvability. On the rare
-failure (bug), regenerate with a new seed. Levels are seeded for reproducibility/tests.
+**Safety net.** After generation, run the **solver** (§4) to confirm solvability. On failure
+(bug), regenerate with a new seed. Levels are seeded for reproducibility/tests.
 
 **Difficulty ramp** (parameters scale with level index): grid size `N` (4→6), number of types
-(3→6), max stack depth (1→3), total goods (multiple of 3, e.g. 9→~30).
+(3→6), number of boxes (3→5), total goods (multiple of 3, e.g. 9→~30), and how far goods are
+scrambled from their exit lanes.
 
 ## 4. Solver (verifier)
 
 Heuristic depth-first search over game states:
-- State = grid stacks + 4 shelf contents. Hash-canonicalize for a visited-set to prune cycles.
-- Expand legal moves (top-good slides in 4 dirs). Prefer moves that complete/advance a shelf match.
-- Return the first solution found (only needs to *find* a solution for a known-solvable level, so
-  it terminates fast; a depth/time budget guards against pathological cases → regenerate).
+- State = grid cells + box contents + blocked flags. Hash-canonicalize for a visited-set.
+- Expand legal moves (slides in 4 dirs). Prefer moves that complete/advance a box match.
+- Depth/time budget guards pathological cases → regenerate.
 
 The solver is a correctness tool, not shown to the player in build 1.
 
 ## 5. Architecture (files)
 
-Canvas-2D, ES modules (mirrors `ArrowEscape/src` layout). Pure logic separated from rendering so
-it is unit-testable headless.
+Unchanged layout; `logic`, `generator`, `solver`, `render`, `animations` are rewritten for the
+new rules.
 
 | File | Responsibility |
 |------|----------------|
-| `index.html` | Canvas (portrait, e.g. 1080×1920) + module entry, mobile-safe viewport/touch CSS |
-| `src/main.js` | Main loop, app state machine (menu/play/win/lose), input → logic, orchestration |
-| `src/logic.js` | **Pure** rules: slide resolution, shelf/append/match/block, win/lose detection, undo stack |
-| `src/generator.js` | Reverse-construction level builder (seeded) |
+| `index.html` | Canvas (portrait) + module entry, mobile-safe viewport/touch CSS |
+| `src/main.js` | Main loop, app state machine (menu/play/win/lose), input → logic |
+| `src/logic.js` | **Pure** rules: slide resolution, box entry/match/block, win/lose, undo stack |
+| `src/generator.js` | Reverse-construction level builder incl. box placement (seeded) |
 | `src/solver.js` | Solvability verifier (heuristic DFS + memo) |
 | `src/gameData.js` | Good-type defs, difficulty ramp table, tuning constants |
-| `src/render.js` | Draw grid, stacks (depth cue), shelves, HUD, win/lose overlays |
-| `src/art.js` | Pseudo-3D good sprites (canvas draw fns) + soft pastel palette |
-| `src/animations.js` | Slide tween, match-clear pop, invalid-move nudge, exit glide |
-| `src/audio.js` | Web Audio synth: slide whoosh, shelf click, match chime, win jingle, block thud |
-| `src/storage.js` | Level progress + best/current level persistence (localStorage) |
-| `meta.json`, `thumbnail.png` | Platform metadata + store thumbnail (real rendered art) |
+| `src/render.js` | Draw grid, goods, lane-aligned box trays, HUD, overlays |
+| `src/art.js` | Pseudo-3D good sprites + soft pastel palette |
+| `src/animations.js` | Slide tween, box-entry glide, match pop, invalid nudge |
+| `src/audio.js` | Web Audio synth: whoosh, click, chime, jingle, thud |
+| `src/storage.js` | Level progress persistence (localStorage) |
 | `tests/` | Unit tests for `logic`, `generator`, `solver` |
 
-**Data flow:** `main` reads input → calls `logic` (pure, returns new state + events) → `animations`
-plays events → `render` draws current state each frame. `generator`+`solver` run at level start.
+**Data flow:** `main` reads input → `logic` (pure, returns new state + events) → `animations`
+plays events → `render` draws. `generator`+`solver` run at level start.
 
 ## 6. Visual & audio design
 
-- **Look:** soft pastel light-blue background; rounded grid; goods drawn as pseudo-3D sprites with
-  gradient shading + soft drop shadow (match reference). Stack depth shown by a subtle offset/count
-  badge. Shelves drawn as gray trays with 3 slot outlines.
-- **HUD:** "LEVEL n" top; Undo + Restart buttons bottom; build-version stamp (per-commit bump).
-- **Feel:** slide easing (ease-out glide), squash on bump, pop + sparkle on match-3 clear.
-- **Audio:** synthesized (no asset files) for instant load and small size.
+- **Look:** soft pastel background; rounded grid; pseudo-3D goods with gradient shading + soft
+  shadow. Box trays drawn as 3-slot gray trays extending outward, visually continuous with their
+  lane so the alignment reads at a glance (subtle lane highlight while dragging).
+- **HUD:** "LEVEL n" top; Undo + Restart bottom; build-version stamp.
+- **Feel:** ease-out glide, squash on bump, pop + sparkle on match, 🚫 stamp on block.
+- **Audio:** synthesized (no asset files).
 
 ## 7. Testing
 
-- **Unit (headless):** `logic` slide resolution (bump/exit/invalid), shelf match/block, win/lose;
-  `generator` output always passes `solver`; `solver` finds solutions on known-solvable fixtures.
-- **Property test:** generate M seeded levels across difficulties; assert 100% solver-pass.
-- **Visual:** Puppeteer screenshots (540×960 @2x) to verify layout, no overlaps, win/lose overlays.
+- **Unit (headless):** slide resolution (bump/wall-stop/box-exit/invalid), box fill order,
+  match/block, win/lose; generator output always passes solver; solver solves known fixtures.
+- **Property test:** M seeded levels across difficulties; assert 100% solver-pass.
+- **Visual:** Puppeteer screenshots to verify layout (trays aligned to lanes), overlays.
 
 ## 8. Risks
 
-1. **Generator correctness** (primary). Mitigation: reverse construction + solver gate + property
-   tests over many seeds.
-2. **Solver performance** on large boards. Mitigation: cap `N`=6, depth/time budget, memoization;
-   only needs to find one solution on solvable inputs.
-3. **Deadlock feel** (a wrong exit can block a shelf). Mitigation: unlimited undo + restart make it
-   forgiving; relaxing framing.
+1. **Generator correctness** (primary). Mitigation: reverse construction + solver gate +
+   property tests over many seeds.
+2. **Solver performance.** Mitigation: cap `N`=6, budget, memoization.
+3. **Wall-jam frustration** (goods stuck in boxless lanes). Mitigation: unlimited undo, restart,
+   generator keeps early levels loose (more empty cells).
 
 ## 9. Deploy
 
