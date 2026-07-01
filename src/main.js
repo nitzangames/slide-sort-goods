@@ -1,5 +1,22 @@
-// Wired up fully in Task 13.
+// Task 13 will wire up full input and game loop. This is temporary scaffolding for visual verification.
+import { levelParams } from './gameData.js';
+import { genLevel } from './generator.js';
+import { computeLayout, render } from './render.js';
+
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-ctx.fillStyle = '#dbeaf5';
-ctx.fillRect(0, 0, canvas.width, canvas.height);
+const W = canvas.width;
+const H = canvas.height;
+
+const params = levelParams(3);
+let S;
+try {
+  S = genLevel(params);
+} catch (e) {
+  // fallback: empty board if gen fails
+  const { createState } = await import('./logic.js');
+  S = createState({ N: params.N, numTypes: params.numTypes, level: params.level });
+}
+
+const layout = computeLayout(S, W, H);
+render(ctx, S, layout, null);
