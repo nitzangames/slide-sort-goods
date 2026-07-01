@@ -1,0 +1,9 @@
+.git/*
+docs/*
+tests/*
+scripts/*
+node_modules/*
+package.json
+.zipignore
+.gitignore
+.superpowers/*
