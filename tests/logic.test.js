@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createState, topOf, cloneState, gridEmpty, shelvesEmpty, resolveSlide } from '../src/logic.js';
+import { createState, topOf, cloneState, gridEmpty, shelvesEmpty, resolveSlide, applyMove, checkStatus } from '../src/logic.js';
 import { idx } from '../src/gameData.js';
 
 test('createState builds an empty board', () => {
@@ -53,4 +53,38 @@ test('empty cell and blocked shelf are invalid', () => {
   assert.deepEqual(resolveSlide(S, idx(0, 0, 4), 'up'), { kind: 'invalid' }); // empty source
   S.blocked.top = true;
   assert.deepEqual(resolveSlide(S, idx(1, 1, 4), 'up'), { kind: 'invalid' }); // exit into blocked shelf
+});
+
+test('exit appends to shelf; 3 identical clear', () => {
+  let S = createState({ N: 4, numTypes: 3, level: 1 });
+  S.grid[idx(1,1,4)] = [0]; S.grid[idx(2,1,4)] = [0]; S.grid[idx(3,1,4)] = [0];
+  ({ state: S } = applyMove(S, idx(1,1,4), 'up')); // shelf.top = [0]
+  ({ state: S } = applyMove(S, idx(2,1,4), 'up')); // [0,0]
+  const res = applyMove(S, idx(3,1,4), 'up');      // [0,0,0] -> match
+  S = res.state;
+  assert.deepEqual(S.shelves.top, []);
+  assert.ok(res.events.some((e) => e.type === 'match' && e.good === 0));
+  assert.ok(gridEmpty(S) && shelvesEmpty(S));
+  assert.equal(S.status, 'won');
+});
+
+test('3 non-matching goods block the shelf', () => {
+  let S = createState({ N: 4, numTypes: 3, level: 1 });
+  S.grid[idx(1,1,4)] = [0]; S.grid[idx(2,1,4)] = [1]; S.grid[idx(3,1,4)] = [2];
+  ({ state: S } = applyMove(S, idx(1,1,4), 'up'));
+  ({ state: S } = applyMove(S, idx(2,1,4), 'up'));
+  const res = applyMove(S, idx(3,1,4), 'up');
+  S = res.state;
+  assert.equal(S.blocked.top, true);
+  assert.ok(res.events.some((e) => e.type === 'block' && e.side === 'top'));
+  // further exit via top now invalid
+  S.grid[idx(0,0,4)] = [0];
+  assert.deepEqual(applyMove(S, idx(0,0,4), 'up').events, [{ type: 'invalid' }]);
+});
+
+test('invalid move leaves state unchanged', () => {
+  const S = createState({ N: 4, numTypes: 3, level: 1 });
+  const res = applyMove(S, 0, 'up'); // empty source
+  assert.equal(res.state, S);
+  assert.deepEqual(res.events, [{ type: 'invalid' }]);
 });

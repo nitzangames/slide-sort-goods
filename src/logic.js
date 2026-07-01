@@ -1,4 +1,4 @@
-import { SIDES, DIRS, idx as _idx, rc as _rc } from './gameData.js';
+import { SIDES, DIRS, idx as _idx, rc as _rc, SHELF_SIZE } from './gameData.js';
 
 export function createState({ N, numTypes, level = 1 }) {
   const grid = new Array(N * N);
@@ -54,4 +54,43 @@ export function resolveSlide(S, i, dirKey) {
   // walked off the edge: exit via this side (unless shelf blocked)
   if (S.blocked[side]) return { kind: 'invalid' };
   return { kind: 'exit', from: i, side };
+}
+
+export function checkStatus(S) {
+  if (gridEmpty(S) && shelvesEmpty(S)) return 'won';
+  if (!gridEmpty(S) && SIDES.every((s) => S.blocked[s])) return 'lost';
+  return 'play';
+}
+
+export function applyMove(S, i, dirKey) {
+  const d = resolveSlide(S, i, dirKey);
+  if (d.kind === 'invalid') return { state: S, events: [{ type: 'invalid' }] };
+
+  const S2 = cloneState(S);
+  const good = S2.grid[i].pop(); // remove top from source
+  const events = [];
+
+  if (d.kind === 'move') {
+    S2.grid[d.to].push(good);
+    events.push({ type: 'slide', from: i, to: d.to, good });
+  } else { // exit
+    const side = d.side;
+    events.push({ type: 'exit', from: i, side, good });
+    const shelf = S2.shelves[side];
+    shelf.push(good);
+    if (shelf.length === SHELF_SIZE) {
+      if (shelf.every((g) => g === shelf[0])) {
+        S2.shelves[side] = [];
+        events.push({ type: 'match', side, good });
+      } else {
+        S2.blocked[side] = true;
+        events.push({ type: 'block', side });
+      }
+    }
+  }
+
+  S2.status = checkStatus(S2);
+  if (S2.status === 'won') events.push({ type: 'won' });
+  else if (S2.status === 'lost') events.push({ type: 'lost' });
+  return { state: S2, events };
 }
