@@ -1,4 +1,4 @@
-import { SIDES } from './gameData.js';
+import { SIDES, DIRS, idx as _idx, rc as _rc } from './gameData.js';
 
 export function createState({ N, numTypes, level = 1 }) {
   const grid = new Array(N * N);
@@ -33,4 +33,25 @@ export function gridEmpty(S) {
 
 export function shelvesEmpty(S) {
   return SIDES.every((side) => S.shelves[side].length === 0);
+}
+
+export function resolveSlide(S, i, dirKey) {
+  if (topOf(S, i) < 0) return { kind: 'invalid' };
+  const { dr, dc, side } = DIRS[dirKey];
+  const N = S.N;
+  let { r, c } = _rc(i, N);
+  let lastEmpty = i;
+  r += dr; c += dc;
+  while (r >= 0 && r < N && c >= 0 && c < N) {
+    const j = _idx(r, c, N);
+    if (S.grid[j].length > 0) {
+      // hit a stack: land on last empty cell before it (if any)
+      return lastEmpty === i ? { kind: 'invalid' } : { kind: 'move', from: i, to: lastEmpty };
+    }
+    lastEmpty = j;
+    r += dr; c += dc;
+  }
+  // walked off the edge: exit via this side (unless shelf blocked)
+  if (S.blocked[side]) return { kind: 'invalid' };
+  return { kind: 'exit', from: i, side };
 }
