@@ -15,7 +15,6 @@ export function createAnim() {
       items.push({ good: event.good, a, b, t: 0, dur: DUR, fromCell: event.from });
     },
     update(dt) { for (const it of items) it.t = Math.min(it.dur, it.t + dt); },
-    progressFor() { /* consumed by render to place in-flight goods */ },
     clear() { items.length = 0; },
   };
 }

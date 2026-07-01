@@ -176,13 +176,15 @@ function frame(ts) {
   // Advance animations
   if (anim.active) {
     anim.update(dt);
-  } else if (pending) {
-    // Animation settled — commit the pending state
+  }
+  // Re-evaluate after update so the settle frame commits immediately —
+  // avoids a 1-frame window where anim just went inactive but pending is
+  // still uncommitted (a pointerup could otherwise act on stale state).
+  if (!anim.active && pending) {
     state = pending;
     pending = null;
     if (state.status === 'won') {
       app = 'won';
-      saveProgress({ level: level + 1 }); // unlock next level for next session
     } else if (state.status === 'lost') {
       app = 'lost';
     }
