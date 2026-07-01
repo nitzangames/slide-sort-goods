@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createState, topOf, cloneState, gridEmpty, shelvesEmpty, resolveSlide, applyMove, checkStatus } from '../src/logic.js';
+import { createState, topOf, cloneState, gridEmpty, shelvesEmpty, resolveSlide, applyMove, checkStatus, legalMoves, hashState } from '../src/logic.js';
 import { idx } from '../src/gameData.js';
 
 test('createState builds an empty board', () => {
@@ -87,4 +87,20 @@ test('invalid move leaves state unchanged', () => {
   const res = applyMove(S, 0, 'up'); // empty source
   assert.equal(res.state, S);
   assert.deepEqual(res.events, [{ type: 'invalid' }]);
+});
+
+test('legalMoves lists only playable slides', () => {
+  const S = createState({ N: 3, numTypes: 3, level: 1 });
+  S.grid[idx(1,1,3)] = [0]; // center of 3x3, all 4 dirs clear to edge
+  const moves = legalMoves(S);
+  assert.equal(moves.length, 4);
+  assert.deepEqual(new Set(moves.map((m) => m.dir)), new Set(['up','down','left','right']));
+});
+
+test('hashState is stable and distinguishes states', () => {
+  const A = createState({ N: 3, numTypes: 3, level: 1 });
+  const B = createState({ N: 3, numTypes: 3, level: 1 });
+  assert.equal(hashState(A), hashState(B));
+  B.grid[0] = [2];
+  assert.notEqual(hashState(A), hashState(B));
 });

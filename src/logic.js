@@ -94,3 +94,21 @@ export function applyMove(S, i, dirKey) {
   else if (S2.status === 'lost') events.push({ type: 'lost' });
   return { state: S2, events };
 }
+
+export function legalMoves(S) {
+  const out = [];
+  for (let i = 0; i < S.grid.length; i++) {
+    if (S.grid[i].length === 0) continue;
+    for (const dir of ['up', 'down', 'left', 'right']) {
+      if (resolveSlide(S, i, dir).kind !== 'invalid') out.push({ i, dir });
+    }
+  }
+  return out;
+}
+
+export function hashState(S) {
+  const g = S.grid.map((s) => s.join('.')).join('|');
+  const sh = SIDES.map((side) => S.shelves[side].join('.')).join('|');
+  const bl = SIDES.map((side) => (S.blocked[side] ? '1' : '0')).join('');
+  return `${g}#${sh}#${bl}`;
+}
