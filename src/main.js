@@ -8,7 +8,8 @@ const ctx = canvas.getContext('2d');
 const W = canvas.width;
 const H = canvas.height;
 
-const params = levelParams(3);
+const lvl = parseInt(new URLSearchParams(location.search).get('level') || '3', 10);
+const params = levelParams(lvl);
 let S;
 try {
   S = genLevel(params);

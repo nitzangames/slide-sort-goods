@@ -16,7 +16,7 @@ export function computeLayout(S, W, H) {
     if (r < 0 || c < 0 || r >= N || c >= N) return null;
     return { cell: idx(r, c, N) };
   };
-  const slot = cell * 0.9;
+  const slot = Math.min(cell * 0.9, ox / 1.3);
   const shelfSlotRect = (side, k) => {
     const span = slot * 3, mid = ox + (cell * N) / 2;
     if (side === 'top' || side === 'bottom') {
