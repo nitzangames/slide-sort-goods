@@ -121,13 +121,19 @@ export function mulberry32(seed) {
 }
 
 // Difficulty ramp. Grid 4->5->6, types 3->6, boxes 3->5, more triples and
-// more un-slide scrambling over time. numTriples capped at N*N/5 so boards
-// keep breathing room for sliding.
+// more un-slide scrambling over time. numTriples is bounded by placement
+// capacity: at generation time every triple occupies 3 cells of one box's
+// lane, so a lane fits floor(N/3) triples and the whole board fits
+// numBoxes * floor(N/3); keep 1 headroom so lanes aren't packed to the
+// last cell (lane crossings would starve retries). The N>=6 cap of 5
+// bounds solver-gate search cost on 6x6 boards.
 export function levelParams(level) {
   const N = Math.min(6, 4 + Math.floor((level - 1) / 8));
   const numTypes = Math.min(TYPES.length, 3 + Math.floor((level - 1) / 4));
   const numBoxes = Math.min(5, 3 + Math.floor((level - 1) / 6));
-  const numTriples = Math.min(Math.floor((N * N) / 5), 2 + Math.floor((level - 1) / 3));
+  const capacity = numBoxes * Math.floor(N / 3) - 1;
+  const areaCap = N >= 6 ? 5 : Math.floor((N * N) / 5);
+  const numTriples = Math.min(capacity, areaCap, 2 + Math.floor((level - 1) / 3));
   const scrambles = Math.min(12, level - 1);
   return { level, N, numTypes, numBoxes, numTriples, scrambles, seed: 1000 + level };
 }
@@ -738,7 +744,10 @@ export function genLevel(params, maxRetries = 60) {
     }
     if (!ok) continue;
     for (let s = 0; s < scrambles; s++) unSlide(S, rng); // best-effort
-    if (solve(S) !== null) return S;
+    // Bounded gate budget: a miss with the default 200k budget holds
+    // gigabytes of cloned states; construction guarantees solvability, so
+    // the ordering heuristic finds a witness well within 20k nodes.
+    if (solve(S, { budget: 20000 }) !== null) return S;
   }
   throw new Error(`genLevel failed for ${JSON.stringify(params)}`);
 }
@@ -747,7 +756,7 @@ export function genLevel(params, maxRetries = 60) {
 - [ ] **Step 4: Run tests to verify they pass**
 
 Run: `node --test tests/generator.test.js`
-Expected: PASS (3 tests). The 40-level property test should finish in well under 2 minutes (no stacks → much smaller search space than the old model). Contingency if any level exhausts retries or the property test exceeds ~3 minutes: in `gameData.js` `levelParams`, lower the triples cap from `Math.floor((N * N) / 5)` to `N >= 6 ? 5 : Math.floor((N * N) / 5)` and re-run both `gameData` and `generator` tests.
+Expected: PASS (3 tests). The 40-level property test should finish in well under 2 minutes (no stacks → much smaller search space than the old model). The capacity/area caps in Task 1's `levelParams` and the bounded gate budget above are load-bearing for this: they were added after generation-feasibility and gate-memory failures surfaced in execution.
 
 Green: `gameData`, `logic`, `solver`, `generator`. Red (expected): `render`, `animations`.
 
