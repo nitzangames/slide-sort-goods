@@ -15,3 +15,14 @@ test('anim completes after its duration', () => {
   for (let i = 0; i < 60; i++) a.update(1 / 60);
   assert.equal(a.active, false);
 });
+
+test('exit anim targets its box slot', () => {
+  const a = createAnim();
+  const layout = {
+    cellRect: () => ({ x: 0, y: 0, w: 10, h: 10 }),
+    boxSlotRect: (bi, k) => ({ x: 100 + bi, y: k * 10, w: 10, h: 10 }),
+  };
+  a.add({ type: 'exit', from: 3, box: 1, slot: 2, good: 0 }, layout);
+  assert.equal(a.items.length, 1);
+  assert.deepEqual(a.items[0].b, { x: 101, y: 20, w: 10, h: 10 });
+});

@@ -11,7 +11,7 @@ export function createAnim() {
       const a = layout.cellRect(event.from);
       const b = event.type === 'slide'
         ? layout.cellRect(event.to)
-        : (layout.shelfSlotRect ? layout.shelfSlotRect(event.side, 0) : a);
+        : layout.boxSlotRect(event.box, event.slot);
       items.push({ good: event.good, a, b, t: 0, dur: DUR, fromCell: event.from });
     },
     update(dt) { for (const it of items) it.t = Math.min(it.dur, it.t + dt); },
