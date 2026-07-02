@@ -1,7 +1,7 @@
 {
   "slug": "slide-sort-goods",
   "title": "Slide Sort: Goods Grid",
-  "description": "Swipe goods across the grid into the shelves. Line up 3 of a kind to clear them and tidy the whole board. Calm, clever sliding puzzles.",
+  "description": "Swipe goods along the grid into lane-aligned storage boxes. Match 3 of a kind to clear them and tidy the whole board. Calm, clever sliding puzzles.",
   "tags": ["puzzle", "logic", "relaxing"],
   "author": "Nitzan",
   "thumbnail": "thumbnail.png"
