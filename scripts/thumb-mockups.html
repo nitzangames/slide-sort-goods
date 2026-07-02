@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Slide Sort — thumbnail mockups</title>
+<style>
+  body { background: #223; color: #eee; font-family: sans-serif; margin: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 512px); gap: 28px; }
+  figure { margin: 0; }
+  canvas { width: 512px; height: 512px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+  figcaption { margin-top: 8px; font-size: 15px; }
+  b { color: #ffd75e; }
+  .small { margin-top: 4px; }
+  .small canvas { width: 200px; height: 200px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h2>Thumbnail mockups — pick one (shown at 512px and at ~200px grid size)</h2>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { PALETTE, GOOD_COLORS, drawGood } from '../src/art.js';
+
+const CHEESE = 3, COLA = 0, PINK = 1, GRAPE = 5, JUICE = 2;
+
+function makeCanvas(scene, label, caption) {
+  const fig = document.createElement('figure');
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 1024;
+  const ctx = c.getContext('2d');
+  ctx.scale(2, 2);                      // author in 512-space
+  scene(ctx);
+  const cap = document.createElement('figcaption');
+  cap.innerHTML = `<b>${label}</b> — ${caption}`;
+  const small = document.createElement('div');
+  small.className = 'small';
+  small.appendChild(c.cloneNode());     // placeholder, replaced below
+  fig.append(c, cap, small);
+  document.getElementById('grid').appendChild(fig);
+  // 200px preview: draw the same canvas scaled down
+  const s = small.querySelector('canvas');
+  s.width = 400; s.height = 400;
+  s.getContext('2d').drawImage(c, 0, 0, 400, 400);
+}
+
+// ---------- shared bits ----------
+function bg(ctx, deco = true) {
+  ctx.fillStyle = PALETTE.bg;
+  ctx.fillRect(0, 0, 512, 512);
+  if (!deco) return;
+  ctx.fillStyle = '#c4ddf0';
+  ctx.globalAlpha = 0.35;
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+    ctx.beginPath();
+    ctx.roundRect(i * 96 + (j % 2) * 48 - 20, j * 96 - 20, 64, 64, 12);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function cell(ctx, x, y, s, highlight = false) {
+  ctx.beginPath(); ctx.roundRect(x, y, s, s, 8);
+  ctx.fillStyle = highlight ? '#dcecfb' : PALETTE.grid;
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.gridLine; ctx.lineWidth = 2; ctx.stroke();
+  if (highlight) {
+    ctx.beginPath(); ctx.roundRect(x, y, s, s, 8);
+    ctx.fillStyle = 'rgba(61,125,212,0.12)'; ctx.fill();
+  }
+}
+
+function tray(ctx, x, y, slot, n, horizontal = true, goods = []) {
+  const w = horizontal ? slot * n + 12 : slot + 12;
+  const h = horizontal ? slot + 12 : slot * n + 12;
+  ctx.beginPath(); ctx.roundRect(x - 6, y - 6, w, h, 12);
+  ctx.fillStyle = PALETTE.shelf; ctx.fill();
+  for (let k = 0; k < n; k++) {
+    const sx = horizontal ? x + k * slot : x;
+    const sy = horizontal ? y : y + k * slot;
+    ctx.beginPath(); ctx.roundRect(sx + 3, sy + 3, slot - 6, slot - 6, 8);
+    ctx.fillStyle = PALETTE.shelfSlot; ctx.fill();
+    if (goods[k] != null) drawGood(ctx, goods[k], sx + 4, sy + 4, slot - 8);
+  }
+}
+
+function sparkle(ctx, x, y, r, color = '#fff') {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.shadowColor = color; ctx.shadowBlur = r;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const rr = i % 2 === 0 ? r : r * 0.38;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function streaks(ctx, x, y, len, h, angle = 0) {
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(angle);
+  for (let i = 0; i < 3; i++) {
+    const yy = i * h * 0.32;
+    const g = ctx.createLinearGradient(0, 0, len, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(255,255,255,0.9)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(0, yy, len - (i === 1 ? h * 0.2 : 0), h * 0.14, h);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function title(ctx, y, big = 62, sub = true) {
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.font = `900 ${big}px sans-serif`;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = big * 0.22;
+  ctx.shadowColor = 'rgba(20,40,70,0.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+  ctx.strokeText('SLIDE SORT', 256, y);
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#2a5a9a';
+  ctx.fillText('SLIDE SORT', 256, y);
+  if (sub) {
+    ctx.font = `800 ${big * 0.42}px sans-serif`;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = big * 0.1;
+    ctx.strokeText('GOODS GRID', 256, y + big * 0.78);
+    ctx.fillStyle = '#3a7ac0';
+    ctx.fillText('GOODS GRID', 256, y + big * 0.78);
+  }
+  ctx.restore();
+}
+
+// ---------- A: lane action close-up, title bottom ----------
+function sceneA(ctx) {
+  bg(ctx);
+  const s = 110;
+  // 2x2 board slice, left; row 0 is the active lane
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++)
+    cell(ctx, 16 + c * s, 140 + r * s, s, r === 0);
+  drawGood(ctx, PINK, 16 + 4, 140 + s + 4, s - 8);
+  drawGood(ctx, GRAPE, 16 + s + 4, 140 + s + 4, s - 8);
+  // tray continuing the lane to the right: 2 cheese + empty receiving slot
+  tray(ctx, 262, 155, 80, 3, true, [CHEESE, CHEESE]);
+  // sliding cheese on the lane with streaks
+  streaks(ctx, 24, 168, 100, 60);
+  drawGood(ctx, CHEESE, 132, 144, s - 8);
+  sparkle(ctx, 292, 132, 15, '#ffd75e');
+  sparkle(ctx, 470, 138, 11, '#fff');
+  sparkle(ctx, 420, 262, 10, '#ffd75e');
+  title(ctx, 420, 62);
+}
+
+// ---------- B: tilted board, vertical tray, title top ----------
+function sceneB(ctx) {
+  bg(ctx);
+  title(ctx, 70, 58);
+  ctx.save();
+  ctx.translate(256, 320); ctx.rotate(-0.07); ctx.translate(-256, -320);
+  const s = 100;
+  const bx = 76, by = 392;                      // single board row
+  for (let c = 0; c < 3; c++) cell(ctx, bx + c * s, by, s, c === 1);
+  drawGood(ctx, COLA, bx + 4, by + 4, s - 8);
+  drawGood(ctx, JUICE, bx + 2 * s + 4, by + 4, s - 8);
+  // vertical tray above the highlighted column: 2 grapes, empty bottom slot
+  tray(ctx, bx + s + 7, by - 3 * 86 - 14, 86, 3, false, [GRAPE, GRAPE]);
+  // grape sliding up the column, streaks trailing below
+  streaks(ctx, bx + s + 26, by + 6, 84, 56, -Math.PI / 2);
+  drawGood(ctx, GRAPE, bx + s + 8, by - 82, s - 12);
+  ctx.restore();
+  sparkle(ctx, 150, 148, 14, '#ffd75e');
+  sparkle(ctx, 402, 176, 11, '#fff');
+  sparkle(ctx, 420, 420, 12, '#ffd75e');
+}
+
+// ---------- C: tray macro, huge goods, title bottom ----------
+function sceneC(ctx) {
+  bg(ctx);
+  const s = 150;
+  // ghosted lane cells feeding the tray from the left
+  cell(ctx, -60, 180, s, true); cell(ctx, 94, 180, s, true);
+  // huge 3-slot tray right: 2 cola in, third about to land
+  tray(ctx, 252, 186, 82, 3, true, [COLA, COLA]);
+  streaks(ctx, 40, 208, 110, 80);
+  drawGood(ctx, COLA, 100, 178, s - 8);
+  sparkle(ctx, 286, 160, 20, '#ffd75e');
+  sparkle(ctx, 476, 168, 13, '#fff');
+  sparkle(ctx, 440, 300, 12, '#ffd75e');
+  title(ctx, 420, 62);
+}
+
+// ---------- D: faithful mini game vignette, title top ----------
+function sceneD(ctx) {
+  bg(ctx, false);
+  title(ctx, 62, 54);
+  const s = 70, ox = 170, oy = 150, ts = 50;
+  // board plate
+  ctx.beginPath(); ctx.roundRect(ox - 8, oy - 8, s * 4 + 16, s * 4 + 16, 14);
+  ctx.fillStyle = PALETTE.grid; ctx.fill();
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++)
+    cell(ctx, ox + c * s, oy + r * s, s, r === 1);
+  const put = (t, c, r) => drawGood(ctx, t, ox + c * s + 3, oy + r * s + 3, s - 6);
+  // pink row sliding left into the left tray
+  put(PINK, 1, 1); put(PINK, 2, 1);
+  put(CHEESE, 3, 0); put(CHEESE, 3, 2); put(CHEESE, 2, 3);
+  put(COLA, 0, 3); put(GRAPE, 1, 2); put(JUICE, 3, 3);
+  // left tray beside row 1, one pink in the deep slot, pink sliding toward it
+  tray(ctx, 10, oy + s + 10, ts, 3, true, [PINK]);
+  streaks(ctx, ox + s - 6, oy + s + 16, 70, 44, Math.PI);
+  drawGood(ctx, PINK, ox + 6, oy + s + 3, s - 6);
+  sparkle(ctx, 52, oy + s - 12, 13, '#ffd75e');
+  sparkle(ctx, 452, oy - 24, 11, '#fff');
+  sparkle(ctx, 448, 460, 11, '#ffd75e');
+}
+
+makeCanvas(sceneA, 'A', 'Lane action close-up — cheese sliding into its tray, title bottom');
+makeCanvas(sceneB, 'B', 'Tilted board, authentic vertical top-tray, title top');
+makeCanvas(sceneC, 'C', 'Tray macro — huge goods, match about to happen, title bottom');
+makeCanvas(sceneD, 'D', 'Faithful mini game vignette — real layout shrunk, title top');
+</script>
+</body>
+</html>
