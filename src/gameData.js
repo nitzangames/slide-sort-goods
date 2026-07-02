@@ -27,13 +27,20 @@ export function mulberry32(seed) {
 }
 
 // Difficulty ramp. Grid 4->5->6, types 3->6, boxes 3->5, more triples and
-// more un-slide scrambling over time. numTriples capped at N*N/5 so boards
-// keep breathing room for sliding.
+// more un-slide scrambling over time. numTriples is bounded by placement
+// capacity: at generation time every triple occupies 3 cells of one box's
+// lane, so a lane fits floor(N/3) triples and the whole board fits
+// numBoxes * floor(N/3); keep 1 headroom so lanes aren't packed to the
+// last cell (lane crossings would starve retries). The N>=6 cap of 4
+// keeps 6x6 placement success high (~71% per attempt vs 19% at 5,
+// measured) and bounds solver-gate search cost.
 export function levelParams(level) {
   const N = Math.min(6, 4 + Math.floor((level - 1) / 8));
   const numTypes = Math.min(TYPES.length, 3 + Math.floor((level - 1) / 4));
   const numBoxes = Math.min(5, 3 + Math.floor((level - 1) / 6));
-  const numTriples = Math.min(Math.floor((N * N) / 5), 2 + Math.floor((level - 1) / 3));
+  const capacity = numBoxes * Math.floor(N / 3) - 1;
+  const areaCap = N >= 6 ? 4 : Math.floor((N * N) / 5);
+  const numTriples = Math.min(capacity, areaCap, 2 + Math.floor((level - 1) / 3));
   const scrambles = Math.min(12, level - 1);
   return { level, N, numTypes, numBoxes, numTriples, scrambles, seed: 1000 + level };
 }
