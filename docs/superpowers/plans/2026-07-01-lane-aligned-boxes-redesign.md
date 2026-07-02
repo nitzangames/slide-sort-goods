@@ -125,14 +125,15 @@ export function mulberry32(seed) {
 // capacity: at generation time every triple occupies 3 cells of one box's
 // lane, so a lane fits floor(N/3) triples and the whole board fits
 // numBoxes * floor(N/3); keep 1 headroom so lanes aren't packed to the
-// last cell (lane crossings would starve retries). The N>=6 cap of 5
-// bounds solver-gate search cost on 6x6 boards.
+// last cell (lane crossings would starve retries). The N>=6 cap of 4 keeps
+// 6x6 placement success high (~71% per attempt vs 19% at 5, measured) and
+// bounds solver-gate search cost.
 export function levelParams(level) {
   const N = Math.min(6, 4 + Math.floor((level - 1) / 8));
   const numTypes = Math.min(TYPES.length, 3 + Math.floor((level - 1) / 4));
   const numBoxes = Math.min(5, 3 + Math.floor((level - 1) / 6));
   const capacity = numBoxes * Math.floor(N / 3) - 1;
-  const areaCap = N >= 6 ? 5 : Math.floor((N * N) / 5);
+  const areaCap = N >= 6 ? 4 : Math.floor((N * N) / 5);
   const numTriples = Math.min(capacity, areaCap, 2 + Math.floor((level - 1) / 3));
   const scrambles = Math.min(12, level - 1);
   return { level, N, numTypes, numBoxes, numTriples, scrambles, seed: 1000 + level };
@@ -725,7 +726,7 @@ function unSlide(S, rng) {
   return false;
 }
 
-export function genLevel(params, maxRetries = 60) {
+export function genLevel(params, maxRetries = 120) {
   const { N, numTypes, numBoxes, numTriples, scrambles = 0, seed } = params;
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     const rng = mulberry32(seed + attempt * 7919);
@@ -745,9 +746,9 @@ export function genLevel(params, maxRetries = 60) {
     if (!ok) continue;
     for (let s = 0; s < scrambles; s++) unSlide(S, rng); // best-effort
     // Bounded gate budget: a miss with the default 200k budget holds
-    // gigabytes of cloned states; construction guarantees solvability, so
-    // the ordering heuristic finds a witness well within 20k nodes.
-    if (solve(S, { budget: 20000 }) !== null) return S;
+    // gigabytes of cloned states; 50k keeps a miss under ~500 MB while
+    // giving the ordering heuristic ample room on constructed levels.
+    if (solve(S, { budget: 50000 }) !== null) return S;
   }
   throw new Error(`genLevel failed for ${JSON.stringify(params)}`);
 }
