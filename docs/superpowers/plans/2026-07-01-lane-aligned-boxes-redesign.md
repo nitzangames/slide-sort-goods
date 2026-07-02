@@ -658,16 +658,27 @@ function laneCellsFromEdge(N, side, lane) {
   return out;
 }
 
-// Reverse of a forward exit: rest `type` on a lane cell whose path to the
-// box's edge is clear. Forward, this good slides back out into the box.
-function unExit(S, box, type, rng) {
+// Open cells of a box's lane, from the edge inward, stopping at the first
+// occupied cell (cells beyond a good are unreachable from the edge).
+function openLaneCells(S, box) {
   const open = [];
   for (const j of laneCellsFromEdge(S.N, box.side, box.lane)) {
-    if (S.grid[j] !== EMPTY) break; // cells beyond a good are unreachable from the edge
+    if (S.grid[j] !== EMPTY) break;
     open.push(j);
   }
-  if (!open.length) return false;
-  S.grid[open[Math.floor(rng() * open.length)]] = type;
+  return open;
+}
+
+// Reverse of a forward exit: rest `type` on a lane cell whose path to the
+// box's edge is clear. Later goods of the same triple can only rest BETWEEN
+// this good and the edge, so leave `reserve` closer-to-edge cells free for
+// them — otherwise the triple strands itself. Forward, this good slides back
+// out into the box.
+function unExit(S, box, type, reserve, rng) {
+  const open = openLaneCells(S, box);
+  if (open.length < reserve + 1) return false;
+  const choices = open.slice(reserve);
+  S.grid[choices[Math.floor(rng() * choices.length)]] = type;
   return true;
 }
 
@@ -717,9 +728,12 @@ export function genLevel(params, maxRetries = 60) {
     let ok = true;
     for (let t = 0; t < numTriples && ok; t++) {
       const type = Math.floor(rng() * numTypes);
-      const box = S.boxes[Math.floor(rng() * S.boxes.length)];
+      // Only boxes whose lane can still fit a whole triple are viable.
+      const viable = S.boxes.filter((b) => openLaneCells(S, b).length >= 3);
+      if (!viable.length) { ok = false; break; }
+      const box = viable[Math.floor(rng() * viable.length)];
       for (let k = 0; k < 3; k++) {
-        if (!unExit(S, box, type, rng)) { ok = false; break; }
+        if (!unExit(S, box, type, 2 - k, rng)) { ok = false; break; }
       }
     }
     if (!ok) continue;
