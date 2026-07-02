@@ -27,11 +27,16 @@ export function mulberry32(seed) {
 }
 
 // Difficulty ramp. Grid 4->5->6, types 3->6, depth 1->2, more triples over time.
-// numTriples capped at N*N/4 to keep boards within solver budget (200K nodes).
+// numTriples cap: N=4 → 3, N=5 → 5, N=6 → 4.
+// N=6 cap is deliberately lower (4 instead of 7) because the 6x6 grid's DFS state
+// space grows very fast; 7 triples caused genLevel to exhaust retries and the solver
+// to take 70-150 s per level. Cap=4 keeps generation reliable and each level solves
+// in a few seconds, making the 50-level property gate finish in ~3-4 minutes.
 export function levelParams(level) {
   const N = Math.min(6, 4 + Math.floor((level - 1) / 6));
   const numTypes = Math.min(TYPES.length, 3 + Math.floor((level - 1) / 4));
   const maxDepth = Math.min(2, 1 + Math.floor((level - 1) / 4));
-  const numTriples = Math.min(Math.floor(N * N / 5), 2 + Math.floor((level - 1) / 2));
+  const triplesCap = N >= 6 ? 4 : Math.floor(N * N / 5);
+  const numTriples = Math.min(triplesCap, 2 + Math.floor((level - 1) / 2));
   return { level, N, numTypes, numTriples, maxDepth, seed: 1000 + level };
 }

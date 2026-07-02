@@ -22,3 +22,15 @@ test('same seed => identical level', () => {
   assert.deepEqual(genLevel(p).grid.map((s) => s.slice()),
                    genLevel(p).grid.map((s) => s.slice()));
 });
+
+test('50 seeded levels across the ramp are all solvable', () => {
+  for (let level = 1; level <= 50; level++) {
+    const S = genLevel(levelParams(level));
+    assert.ok(S.grid.some((stack) => stack.length > 0), `level ${level} should be non-empty`);
+    // per-type counts are multiples of 3
+    const counts = {};
+    for (const stack of S.grid) for (const g of stack) counts[g] = (counts[g] || 0) + 1;
+    for (const g of Object.keys(counts)) assert.equal(counts[g] % 3, 0, `level ${level} type ${g} count not multiple of 3`);
+    assert.ok(solve(S, { budget: 400000 }) !== null, `level ${level} unsolvable`);
+  }
+});

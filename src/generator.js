@@ -34,7 +34,7 @@ function placeReverseExit(S, type, side, rng, maxDepth) {
   return true;
 }
 
-export function genLevel(params, maxRetries = 40) {
+export function genLevel(params, maxRetries = 60) {
   const { N, numTypes, numTriples, maxDepth, seed } = params;
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     const rng = mulberry32(seed + attempt * 7919);
