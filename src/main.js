@@ -198,6 +198,7 @@ function frame(ts) {
   if (!anim.active && pending) {
     state = pending;
     pending = null;
+    anim.clear(); // tweens are settled; the committed state now owns every position
     if (state.status === 'won') {
       app = 'won';
     } else if (state.status === 'lost') {
