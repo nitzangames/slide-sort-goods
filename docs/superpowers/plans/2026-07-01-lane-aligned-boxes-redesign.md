@@ -745,10 +745,11 @@ export function genLevel(params, maxRetries = 120) {
     }
     if (!ok) continue;
     for (let s = 0; s < scrambles; s++) unSlide(S, rng); // best-effort
-    // Bounded gate budget: a miss with the default 200k budget holds
-    // gigabytes of cloned states; 50k keeps a miss under ~500 MB while
-    // giving the ordering heuristic ample room on constructed levels.
-    if (solve(S, { budget: 50000 }) !== null) return S;
+    // Bounded gate budget: DFS misses hold every cloned state plus
+    // O(depth) path copies, so memory scales hard with budget and board
+    // size (a 50k miss on N>=5 boards allocates gigabytes). 20k keeps a
+    // miss cheap and still verifies all ramp levels (measured).
+    if (solve(S, { budget: 20000 }) !== null) return S;
   }
   throw new Error(`genLevel failed for ${JSON.stringify(params)}`);
 }
