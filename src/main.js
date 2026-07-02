@@ -19,7 +19,7 @@ let app = 'menu';
 let level = loadProgress().level;
 let state = null;
 let layout = null;
-let history = [];   // array of cloneState snapshots, capped at 50
+let history = [];   // array of cloneState snapshots, unlimited
 let pending = null; // state to commit after anim settles
 
 // -------------------------------------------------------------------
@@ -55,7 +55,18 @@ function dirFromDrag(dx, dy) {
 
 function newLevel() {
   const params = levelParams(level);
-  state = genLevel(params);
+  let attempt = params;
+  let tries = 0;
+  for (;;) {
+    try {
+      state = genLevel(attempt);
+      break;
+    } catch (err) {
+      if (tries >= 3) throw err;
+      tries++;
+      attempt = { ...attempt, seed: attempt.seed + 104729 };
+    }
+  }
   layout = computeLayout(state, W, H);
   history = [];
   pending = null;
@@ -76,9 +87,8 @@ function commitMove(cell, dir) {
     return;
   }
 
-  // Push pre-move snapshot for undo (cap at 50)
+  // Push pre-move snapshot for undo (unlimited — flat states are tiny)
   history.push(cloneState(state));
-  if (history.length > 50) history.shift();
 
   // Enqueue animations and play audio per event
   for (const ev of res.events) {

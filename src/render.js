@@ -216,12 +216,27 @@ export function render(ctx, S, layout, anim, app = 'play', level = 1, dragCell =
   // --- In-flight animated goods (tweened) ---
   if (anim) {
     for (const it of anim.items) {
-      if (it.good == null) continue;
+      if (it.good == null || it.t < 0) continue;
+
+      if (it.kind === 'pop') {
+        const linProg = it.dur > 0 ? Math.min(1, it.t / it.dur) : 1;
+        const scale = 1 + 0.35 * Math.sin(Math.PI * linProg);
+        const size = it.a.w * scale;
+        const cx = it.a.x + it.a.w / 2;
+        const cy = it.a.y + it.a.h / 2;
+        const prevAlpha = ctx.globalAlpha;
+        ctx.globalAlpha = prevAlpha * (1 - linProg);
+        drawGood(ctx, it.good, cx - size / 2, cy - size / 2, size);
+        ctx.globalAlpha = prevAlpha;
+        continue;
+      }
+
       const prog = it.dur > 0 ? easeOutCubic(Math.min(1, it.t / it.dur)) : 1;
       const ax = it.a.x + (it.b.x - it.a.x) * prog;
       const ay = it.a.y + (it.b.y - it.a.y) * prog;
-      const goodPad2 = cell * 0.08;
-      drawGood(ctx, it.good, ax + goodPad2, ay + goodPad2, cell - goodPad2 * 2);
+      const w = it.a.w + (it.b.w - it.a.w) * prog;
+      const goodPad2 = w * 0.08;
+      drawGood(ctx, it.good, ax + goodPad2, ay + goodPad2, w - goodPad2 * 2);
     }
   }
 

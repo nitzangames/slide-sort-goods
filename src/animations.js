@@ -7,6 +7,16 @@ export function createAnim() {
     get active() { return items.some((it) => it.t < it.dur); },
     items,
     add(event, layout) {
+      if (event.type === 'match') {
+        for (let k = 0; k < 3; k++) {
+          const slotRect = layout.boxSlotRect(event.box, k);
+          items.push({
+            kind: 'pop', good: event.good, a: slotRect, b: slotRect,
+            t: -DUR, dur: 0.22, fromCell: null,
+          });
+        }
+        return;
+      }
       if (event.type !== 'slide' && event.type !== 'exit') return;
       const a = layout.cellRect(event.from);
       const b = event.type === 'slide'

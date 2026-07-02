@@ -25,6 +25,7 @@ export function solve(S, { budget = 200000 } = {}) {
     // push in reverse so best-scored move is popped first (DFS)
     for (let k = moves.length - 1; k >= 0; k--) {
       const { state: ns } = applyMove(state, moves[k].i, moves[k].dir);
+      if (ns.status === 'lost') continue; // can never reach 'won'
       const h = hashState(ns);
       if (visited.has(h)) continue;
       visited.add(h);

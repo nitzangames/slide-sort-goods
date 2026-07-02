@@ -44,6 +44,38 @@ test('box trays align with their lanes, slot 0 deepest', () => {
   assert.ok(r2.x >= L.ox + L.gridPx, 'tray sits fully right of the board');
 });
 
+test('N=6 layout (shipped max) fits trays on canvas and stays lane-centered', () => {
+  const boxes = [
+    { side: 'top', lane: 5 }, { side: 'right', lane: 0 },
+    { side: 'bottom', lane: 3 }, { side: 'left', lane: 2 },
+  ];
+  const S = createState({ N: 6, numTypes: 6, boxes, level: 40 });
+  const L = computeLayout(S, W, H);
+  for (let bi = 0; bi < boxes.length; bi++) {
+    for (let k = 0; k < 3; k++) {
+      const s = L.boxSlotRect(bi, k);
+      assert.ok(s.x >= 0 && s.y >= 0 && s.x + s.w <= W && s.y + s.h <= H,
+        `box ${bi} slot ${k} off canvas`);
+    }
+  }
+  // top box, column 5: tray centered on the column
+  const t0 = L.boxSlotRect(0, 0);
+  const topColCenter = L.ox + 5 * L.cell + L.cell / 2;
+  assert.ok(Math.abs((t0.x + t0.w / 2) - topColCenter) < 1.5);
+  // right box, row 0: tray centered on the row
+  const r0 = L.boxSlotRect(1, 0);
+  const rightRowCenter = L.oy + 0 * L.cell + L.cell / 2;
+  assert.ok(Math.abs((r0.y + r0.h / 2) - rightRowCenter) < 1.5);
+  // bottom box, column 3: tray centered on the column
+  const b0 = L.boxSlotRect(2, 0);
+  const bottomColCenter = L.ox + 3 * L.cell + L.cell / 2;
+  assert.ok(Math.abs((b0.x + b0.w / 2) - bottomColCenter) < 1.5);
+  // left box, row 2: tray centered on the row
+  const l0 = L.boxSlotRect(3, 0);
+  const leftRowCenter = L.oy + 2 * L.cell + L.cell / 2;
+  assert.ok(Math.abs((l0.y + l0.h / 2) - leftRowCenter) < 1.5);
+});
+
 test('lost overlay exposes undo and retry buttons', () => {
   const S = createState({ N: 4, numTypes: 3, boxes: [{ side: 'top', lane: 0 }], level: 1 });
   const L = computeLayout(S, W, H);

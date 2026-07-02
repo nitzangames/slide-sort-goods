@@ -2,6 +2,8 @@ import { DIRS, idx as _idx, rc as _rc, BOX_SIZE } from './gameData.js';
 
 export const EMPTY = -1;
 
+const DIR_KEYS = Object.keys(DIRS);
+
 // boxes (input): [{ side, lane }] — lane is a column index for top/bottom
 // boxes, a row index for left/right boxes.
 export function createState({ N, numTypes, boxes = [], level = 1 }) {
@@ -106,7 +108,7 @@ export function legalMoves(S) {
   const out = [];
   for (let i = 0; i < S.grid.length; i++) {
     if (S.grid[i] === EMPTY) continue;
-    for (const dir of ['up', 'down', 'left', 'right']) {
+    for (const dir of DIR_KEYS) {
       if (resolveSlide(S, i, dir).kind !== 'invalid') out.push({ i, dir });
     }
   }
