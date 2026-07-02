@@ -1,5 +1,5 @@
 import { VERSION, levelParams } from './gameData.js';
-import { applyMove, cloneState } from './logic.js';
+import { applyMove, cloneState, EMPTY } from './logic.js';
 import { genLevel } from './generator.js';
 import { computeLayout, render, uiButtons } from './render.js';
 import { createAnim } from './animations.js';
@@ -123,6 +123,11 @@ canvas.addEventListener('pointerdown', (ev) => {
     const btns = uiButtons('lost', layout, W, H);
     if (btns.retry && inRect(p, btns.retry)) {
       newLevel(); // same level, same seed
+    } else if (btns.undo && inRect(p, btns.undo) && history.length > 0) {
+      state = history.pop(); // rewind past the blocking move and keep playing
+      pending = null;
+      anim.clear();
+      app = 'play';
     }
     return;
   }
@@ -146,7 +151,7 @@ canvas.addEventListener('pointerdown', (ev) => {
 
   // Start a drag on a grid cell that has a good on top
   const hit = layout.hitTest(p.x, p.y);
-  if (hit && state.grid[hit.cell].length > 0) {
+  if (hit && state.grid[hit.cell] !== EMPTY) {
     down = { cell: hit.cell, x: p.x, y: p.y };
   }
 });
@@ -190,7 +195,7 @@ function frame(ts) {
     }
   }
 
-  render(ctx, state, layout, anim, app, level);
+  render(ctx, state, layout, anim, app, level, down ? down.cell : null);
 
   if (document.hidden) {
     setTimeout(() => requestAnimationFrame(frame), 200);
