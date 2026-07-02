@@ -1,35 +1,42 @@
-import { idx, rc, SIDES, SHELF_SIZE, VERSION } from './gameData.js';
+import { idx, rc, BOX_SIZE, VERSION } from './gameData.js';
 import { PALETTE, drawGood } from './art.js';
-import { topOf } from './logic.js';
+import { EMPTY } from './logic.js';
 import { easeOutCubic } from './animations.js';
 
 export function computeLayout(S, W, H) {
   const N = S.N;
-  const margin = W * 0.14;                 // room for side shelves
-  const gridPx = W - margin * 2;
-  const cell = Math.floor(gridPx / N);
-  const ox = Math.floor((W - cell * N) / 2);
-  const oy = Math.floor(H * 0.28);
-  const cellRect = (i) => { const { r, c } = rc(i, N);
-    return { x: ox + c * cell, y: oy + r * cell, w: cell, h: cell }; };
+  const boxes = S.boxes; // side/lane are static for the level
+  const gap = 10;
+  // Board + a 3-slot tray on each side must fit: W = N*cell + 2*(3*slot + gap),
+  // with slot = 0.62*cell  =>  cell = (W - 2*gap) / (N + 3.72)
+  const cell = Math.floor((W - 2 * gap) / (N + 3.72));
+  const slot = Math.floor(cell * 0.62);
+  const gridPx = cell * N;
+  const ox = Math.floor((W - gridPx) / 2);
+  const oy = Math.floor(H * 0.26);
+  const cellRect = (i) => {
+    const { r, c } = rc(i, N);
+    return { x: ox + c * cell, y: oy + r * cell, w: cell, h: cell };
+  };
   const hitTest = (px, py) => {
     const c = Math.floor((px - ox) / cell), r = Math.floor((py - oy) / cell);
     if (r < 0 || c < 0 || r >= N || c >= N) return null;
     return { cell: idx(r, c, N) };
   };
-  const slot = Math.min(cell * 0.9, ox / 1.3);
-  const shelfSlotRect = (side, k) => {
-    const span = slot * 3, mid = ox + (cell * N) / 2;
-    if (side === 'top' || side === 'bottom') {
-      const x = mid - span / 2 + k * slot;
-      const y = side === 'top' ? oy - slot * 1.3 : oy + cell * N + slot * 0.3;
-      return { x, y, w: slot, h: slot };
-    }
-    const cy = oy + (cell * N) / 2, y = cy - span / 2 + k * slot;
-    const x = side === 'left' ? ox - slot * 1.3 : ox + cell * N + slot * 0.3;
-    return { x, y, w: slot, h: slot };
+  // Slot k of box bi. k = 0 is the DEEPEST slot (farthest from the board);
+  // goods[j] renders in slot j, so the tray fills far-end first.
+  const boxSlotRect = (bi, k) => {
+    const { side, lane } = boxes[bi];
+    const along = (side === 'top' || side === 'bottom')
+      ? ox + lane * cell + (cell - slot) / 2
+      : oy + lane * cell + (cell - slot) / 2;
+    const depth = gap + (2 - k) * slot; // distance from board edge to slot's near side
+    if (side === 'top')    return { x: along, y: oy - depth - slot, w: slot, h: slot };
+    if (side === 'bottom') return { x: along, y: oy + gridPx + depth, w: slot, h: slot };
+    if (side === 'left')   return { x: ox - depth - slot, y: along, w: slot, h: slot };
+    return { x: ox + gridPx + depth, y: along, w: slot, h: slot }; // right
   };
-  return { cell, ox, oy, gridPx: cell * N, cellRect, hitTest, shelfSlotRect };
+  return { cell, slot, ox, oy, gridPx, cellRect, hitTest, boxSlotRect };
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -93,16 +100,18 @@ export function uiButtons(app, layout, W, H) {
     };
   }
   if (app === 'lost') {
-    const bw = Math.round(W * 0.52);
-    const bh = Math.round(bw * 0.28);
+    const bw = Math.round(W * 0.40);
+    const bh = Math.round(bw * 0.34);
+    const y = Math.round(H * 0.62);
     return {
-      retry: { x: Math.round((W - bw) / 2), y: Math.round(H * 0.62), w: bw, h: bh },
+      undo:  { x: Math.round(W * 0.07), y, w: bw, h: bh },
+      retry: { x: Math.round(W * 0.53), y, w: bw, h: bh },
     };
   }
   return {};
 }
 
-export function render(ctx, S, layout, anim, app = 'play', level = 1) {
+export function render(ctx, S, layout, anim, app = 'play', level = 1, dragCell = null) {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
 
@@ -117,7 +126,7 @@ export function render(ctx, S, layout, anim, app = 'play', level = 1) {
   }
 
   // --- Game board (play / won / lost) ---
-  const { cell, ox, oy, gridPx, cellRect, shelfSlotRect } = layout;
+  const { cell, slot, ox, oy, gridPx, cellRect } = layout;
   const N = S.N;
 
   // Build set of in-flight cell indices so we can skip static rendering of them
@@ -150,80 +159,57 @@ export function render(ctx, S, layout, anim, app = 'play', level = 1) {
     ctx.stroke();
   }
 
+  // --- Drag lane highlight ---
+  if (dragCell != null && app === 'play') {
+    const { r, c } = rc(dragCell, N);
+    ctx.fillStyle = 'rgba(61,125,212,0.10)';
+    ctx.fillRect(ox, oy + r * cell, gridPx, cell);
+    ctx.fillRect(ox + c * cell, oy, cell, gridPx);
+  }
+
   // --- Goods on grid ---
   const goodPad = cell * 0.08;
   for (let i = 0; i < S.grid.length; i++) {
-    const stack = S.grid[i];
-    if (stack.length === 0) continue;
-    if (inFlight.has(i)) continue;
-
-    const top = topOf(S, i);
-    if (top < 0) continue;
-
+    const g = S.grid[i];
+    if (g === EMPTY || inFlight.has(i)) continue;
     const { x, y, w, h } = cellRect(i);
-    drawGood(ctx, top, x + goodPad, y + goodPad, Math.min(w, h) - goodPad * 2);
-
-    // Depth badge when stack has more than 1 good
-    if (stack.length > 1) {
-      const badgeR = cell * 0.14;
-      const bx = x + w - badgeR - goodPad;
-      const by = y + badgeR + goodPad;
-      ctx.fillStyle = 'rgba(10,34,51,0.72)';
-      ctx.beginPath();
-      ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.font = `bold ${Math.round(cell * 0.18)}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(stack.length), bx, by);
-    }
+    drawGood(ctx, g, x + goodPad, y + goodPad, Math.min(w, h) - goodPad * 2);
   }
 
-  // --- Shelves ---
-  for (const side of SIDES) {
-    const shelf = S.shelves[side];
-    const blocked = S.blocked[side];
+  // --- Storage boxes (lane-aligned trays) ---
+  for (let bi = 0; bi < S.boxes.length; bi++) {
+    const box = S.boxes[bi];
+    const r0 = layout.boxSlotRect(bi, 0);
+    const r2 = layout.boxSlotRect(bi, 2);
+    const minX = Math.min(r0.x, r2.x) - 4, minY = Math.min(r0.y, r2.y) - 4;
+    const maxX = Math.max(r0.x + r0.w, r2.x + r2.w) + 4;
+    const maxY = Math.max(r0.y + r0.h, r2.y + r2.h) + 4;
 
-    for (let k = 0; k < SHELF_SIZE; k++) {
-      const sr = shelfSlotRect(side, k);
+    // Tray background spanning all 3 slots
+    roundRect(ctx, minX, minY, maxX - minX, maxY - minY, 10);
+    ctx.fillStyle = PALETTE.shelf;
+    ctx.fill();
 
-      // Slot background
-      roundRect(ctx, sr.x, sr.y, sr.w, sr.h, 8);
-      ctx.fillStyle = PALETTE.shelf;
-      ctx.fill();
+    for (let k = 0; k < BOX_SIZE; k++) {
+      const sr = layout.boxSlotRect(bi, k);
       roundRect(ctx, sr.x + 3, sr.y + 3, sr.w - 6, sr.h - 6, 6);
       ctx.fillStyle = PALETTE.shelfSlot;
       ctx.fill();
-
-      // Good in slot (if any)
-      if (k < shelf.length) {
-        const goodType = shelf[k];
+      if (k < box.goods.length) {
         const innerPad = sr.w * 0.08;
-        drawGood(ctx, goodType, sr.x + innerPad, sr.y + innerPad, sr.w - innerPad * 2);
+        drawGood(ctx, box.goods[k], sr.x + innerPad, sr.y + innerPad, sr.w - innerPad * 2);
       }
     }
 
-    // Blocked overlay: 🚫 glyph centered on the shelf tray
-    if (blocked) {
-      const r0 = shelfSlotRect(side, 0);
-      const r2 = shelfSlotRect(side, 2);
-      const cx = (r0.x + r2.x + r2.w) / 2;
-      const cy = (r0.y + r2.y + r2.h) / 2;
-
-      // Semi-transparent red overlay over all 3 slots
-      const minX = Math.min(r0.x, r2.x);
-      const minY = Math.min(r0.y, r2.y);
-      const maxX = Math.max(r0.x + r0.w, r2.x + r2.w);
-      const maxY = Math.max(r0.y + r0.h, r2.y + r2.h);
-      roundRect(ctx, minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4, 10);
-      ctx.fillStyle = 'rgba(200,40,40,0.22)';
+    // Blocked overlay: red tint + 🚫 centered on the tray
+    if (box.blocked) {
+      roundRect(ctx, minX, minY, maxX - minX, maxY - minY, 10);
+      ctx.fillStyle = 'rgba(200,40,40,0.28)';
       ctx.fill();
-
-      ctx.font = `${Math.round(cell * 0.55)}px sans-serif`;
+      ctx.font = `${Math.round(slot * 0.8)}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🚫', cx, cy);
+      ctx.fillText('🚫', (minX + maxX) / 2, (minY + maxY) / 2);
     }
   }
 
@@ -377,8 +363,9 @@ function _drawLostOverlay(ctx, W, H, layout) {
 
   ctx.fillStyle = '#f0c0c0';
   ctx.font = `${Math.round(cell * 0.32)}px sans-serif`;
-  ctx.fillText('All shelves are blocked', W / 2, Math.round(H * 0.555));
+  ctx.fillText('A box got blocked!', W / 2, Math.round(H * 0.555));
 
   const btns = uiButtons('lost', layout, W, H);
+  drawButton(ctx, btns.undo, 'UNDO', '#5a7db0');
   drawButton(ctx, btns.retry, 'TRY AGAIN', '#c03030');
 }
